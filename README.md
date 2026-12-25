@@ -10,3 +10,6 @@
 ## v1.1 書寫修正
 預設鎖定書寫區，使用「移動長卷」手動切換捲動；卷首、上一屏、下一屏、卷末也可直接移動。筆跡採 Pointer Events、立即增量繪製及按需配置畫布。橡皮擦有位置與大小提示。純本機暫存筆跡，不儲存、匯出。
 內嵌字型：芫荽（Iansui 1.020，臺灣繁體學習字型）、Noto Serif CJK TC、Noto Sans CJK TC，皆為 SIL OFL 1.1。使用子集字型（常用國字及內建篇章），個別未包含字元由明體或系統字型補足。授權檔：OFL-Iansui.txt、OFL-Noto-CJK.txt。來源：https://github.com/ButTaiwan/iansui 、https://github.com/notofonts/noto-cjk 。
+
+## v1.2 筆跡調整
+新增靈敏、平衡、穩定三段微位移過濾；預設平衡、防拖尾開啟、固定筆粗。防拖尾避免以離筆座標額外作畫，並針對壓力顯著下降的短促急轉尾段作保守修整（僅觸控筆）。感壓可選擇開啟。
