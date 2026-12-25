@@ -6,3 +6,7 @@
 本機測試：python -m http.server 8000，在電腦瀏覽器開啟 http://localhost:8000 。
 
 篇章採通行文字版本，未完成全面校勘；琵琶行僅正文。念奴嬌版本參考 https://zh.wikisource.org/zh-hant/念奴嬌_(蘇軾) 。佛經參考 CBETA T0251；大悲咒通行誦本。裝置楷書可用性與 Apple Pencil 感壓、防誤觸尚需實機確認。
+
+## v1.1 書寫修正
+預設鎖定書寫區，使用「移動長卷」手動切換捲動；卷首、上一屏、下一屏、卷末也可直接移動。筆跡採 Pointer Events、立即增量繪製及按需配置畫布。橡皮擦有位置與大小提示。純本機暫存筆跡，不儲存、匯出。
+內嵌字型：芫荽（Iansui 1.020，臺灣繁體學習字型）、Noto Serif CJK TC、Noto Sans CJK TC，皆為 SIL OFL 1.1。使用子集字型（常用國字及內建篇章），個別未包含字元由明體或系統字型補足。授權檔：OFL-Iansui.txt、OFL-Noto-CJK.txt。來源：https://github.com/ButTaiwan/iansui 、https://github.com/notofonts/noto-cjk 。
