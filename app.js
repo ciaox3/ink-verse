@@ -1,7 +1,45 @@
 'use strict';
 const q=id=>document.getElementById(id), root=document.body, view=q('view'), writing=q('writing');
 let work,history=[],redo=[],active=null,cells=[],byCell=new Map(),penOnly=true,erase=false,peek=false,locked=true,sz=55,resizePending=false;
-const clean=s=>s.replace(/[\p{P}\s]/gu,'');
+const punctRE=/\p{P}/u;
+const whitespaceRE=/\s/u;
+// Built-in verse uses spaces to record original phrase breaks. Supply editorial punctuation only for unpunctuated poems.
+const verseOverrides={
+ '木蘭詩':{'問女何所思':'？','問女何所憶':'？','軍書十二卷':'，','可汗問所欲':'，','安能辨我是雄雌':'？'},
+ '春江花月夜':{'何處春江無月明':'？','江畔何人初見月':'？','江月何年初照人':'？','誰家今夜扁舟子':'？','何處相思明月樓':'？'},
+ '行行重行行':{'會面安可知':'？'},
+ '西北有高樓':{'誰能為此曲':'？'},
+ '涉江采芙蓉':{'采之欲遺誰':'？'},
+ '明月皎夜光':{'玄鳥逝安適':'？','虛名復何益':'？'},
+ '冉冉孤生竹':{'軒車來何遲':'？','賤妾亦何為':'？'},
+ '迢迢牽牛星':{'相去復幾許':'？'},
+ '迴車駕言邁':{'焉得不速老':'？','豈能長壽考':'？'},
+ '東城高且長':{'何為自結束':'？'},
+ '生年不滿百':{'何不秉燭遊':'？','何能待來茲':'？'},
+ '凜凜歲云暮':{'焉能凌風飛':'？'},
+ '客從遠方來':{'誰能別離此':'？'},
+ '明月何皎皎':{'愁思當告誰':'？'}
+};
+function annotateVerse(text,title){
+ if(punctRE.test(text))return text;
+ const overrides=verseOverrides[title]||{};let i=0;
+ return text.replace(/[^\s]+/gu,phrase=>{const mark=overrides[phrase]||((i+1)%2?'，':'。');i++;return phrase+mark});
+}
+function parseSegment(text){
+ const tokens=[];let leading='';
+ for(const ch of text){
+  if(whitespaceRE.test(ch))continue;
+  if(punctRE.test(ch)){
+   if(tokens.length)tokens.at(-1).after+=ch;else leading+=ch;
+  }else{tokens.push({ch,before:leading,after:''});leading=''}
+ }
+ return tokens;
+}
+function makeMark(text,before=false){
+ const mark=document.createElement('span');mark.className='punct'+(before?' before':'');
+ mark.textContent=text;mark.setAttribute('aria-hidden','true');return mark;
+}
+const punctuationGap=10;
 const n=()=>Math.max(4,Math.min(24,Math.round(+q('count').value||10)));
 function populate(){q('work').replaceChildren();library[q('category').value].forEach((w,i)=>q('work').add(new Option(w[0],i)));q('custom').hidden=q('category').value!=='自訂字帖'}
 function choose(){finish();work=library[q('category').value][+q('work').value];history=[];redo=[];render();edge(false)}
@@ -9,13 +47,14 @@ function styles(){root.style.setProperty('--fade',q('fade').value/100);root.styl
 function indexHistory(){byCell=new Map();for(const action of history)for(const s of action.strokes.values()){if(!byCell.has(s.i))byCell.set(s.i,[]);byCell.get(s.i).push(s)}}
 function render(){
  if(!work)return;if(active){resizePending=true;return}
- styles();const vertical=q('direction').value==='v',count=n();
- sz=q('fit').checked?Math.max(24,Math.min(100,Math.floor(((vertical?view.clientHeight-130:view.clientWidth-50)||500)/count))):+q('size').value;
+ styles();const vertical=q('direction').value==='v',count=n(),marks=q('punctuation').checked;
+ q('paper').classList.toggle('show-punct',marks);root.style.setProperty('--punct-gap',punctuationGap+'px');
+ sz=q('fit').checked?Math.max(24,Math.min(100,Math.floor((((vertical?view.clientHeight-130:view.clientWidth-50)||500)-(marks?count*punctuationGap:0))/count))):+q('size').value;
  root.style.setProperty('--size',sz+'px');q('sizevalue').textContent=sz+'px';q('size').disabled=q('fit').checked;
  q('paper').classList.toggle('vertical',vertical);view.style.direction=vertical?'rtl':'ltr';q('title').textContent=work[0];q('author').textContent=work[1];
- writing.replaceChildren();cells=[];let poetry=['長篇古詩','古詩十九首'].includes(q('category').value),segments=q('layout').value==='fixed'?[work[2]]:work[2].split(poetry?/\s+/:/\n+/),idx=0;
+ writing.replaceChildren();cells=[];let poetry=['長篇古詩','古詩十九首'].includes(q('category').value),source=poetry?annotateVerse(work[2],work[0]):work[2],segments=q('layout').value==='fixed'?[source]:source.split(poetry?/\s+/:/\n+/),idx=0;
  let frag=document.createDocumentFragment();
- for(const seg of segments){let chars=Array.from(clean(seg));for(let start=0;start<chars.length;start+=count){const row=document.createElement('div');row.className='row';for(const ch of chars.slice(start,start+count)){const cell=document.createElement('div');cell.className='cell '+q('mode').value+' '+q('grid').value;cell.dataset.i=idx++;let g=q('grid').value;if(g==='rice'||g==='field'){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('class','guide');const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d','M50 0V100 M0 50H100'+(g==='rice'?' M0 0L100 100 M100 0L0 100':''));p.setAttribute('stroke','#cfc5ae');p.setAttribute('stroke-width','.7');p.setAttribute('stroke-dasharray','4 5');svg.append(p);cell.append(svg)}const glyph=document.createElement('div');glyph.className='glyph';glyph.textContent=ch;cell.append(glyph);cells.push({el:cell,canvas:null,ctx:null});row.append(cell)}frag.append(row)}}
+ for(const seg of segments){let chars=parseSegment(seg);for(let start=0;start<chars.length;start+=count){const row=document.createElement('div');row.className='row';for(const token of chars.slice(start,start+count)){const cell=document.createElement('div');cell.className='cell '+q('mode').value+' '+q('grid').value;cell.dataset.i=idx++;let g=q('grid').value;if(g==='rice'||g==='field'){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 100 100');svg.setAttribute('class','guide');const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d','M50 0V100 M0 50H100'+(g==='rice'?' M0 0L100 100 M100 0L0 100':''));p.setAttribute('stroke','#cfc5ae');p.setAttribute('stroke-width','.7');p.setAttribute('stroke-dasharray','4 5');svg.append(p);cell.append(svg)}const glyph=document.createElement('div');glyph.className='glyph';glyph.textContent=token.ch;cell.append(glyph);cells.push({el:cell,canvas:null,ctx:null});const slot=document.createElement('div');slot.className='cell-slot';slot.append(cell);if(token.before)slot.append(makeMark(token.before,true));if(token.after)slot.append(makeMark(token.after));row.append(slot)}frag.append(row)}}
  writing.append(frag);indexHistory();for(const i of byCell.keys())repaint(i);status();
 }
 function ensureCanvas(i){const c=cells[i];if(!c)return null;if(!c.canvas){const cv=document.createElement('canvas');cv.setAttribute('aria-hidden','true');let d=Math.min(devicePixelRatio||1,2);cv.width=cv.height=Math.max(1,Math.round(c.el.clientWidth*d));cv.style.pointerEvents='none';c.el.append(cv);c.canvas=cv;c.ctx=cv.getContext('2d');c.ctx.setTransform(cv.width/c.el.clientWidth,0,0,cv.height/c.el.clientHeight,0,0)}return c}
@@ -93,7 +132,7 @@ q('category').onchange=()=>{populate();choose()};q('work').onchange=choose;
 q('generate').onclick=()=>{if(!q('customtext').value.trim())return;library['自訂字帖'][0]=[q('customtitle').value.trim()||'自訂字帖','自訂文字',q('customtext').value];populate();choose()};
 for(let b of document.querySelectorAll('[data-n]'))b.onclick=()=>{q('count').value=b.dataset.n;render()};
 q('count').onchange=()=>{q('count').value=n();render()};
-for(let id of ['mode','direction','grid','layout','fit'])q(id).onchange=()=>{render();if(id==='direction')edge(false)};
+for(let id of ['mode','direction','grid','layout','fit','punctuation'])q(id).onchange=()=>{render();if(id==='direction')edge(false)};
 q('size').oninput=render;q('fade').oninput=styles;q('font').onchange=styles;
 q('pen').onclick=()=>setTool(false);q('eraser').onclick=()=>setTool(true);
 q('eraseSize').oninput=()=>{q('eraseValue').textContent=q('eraseSize').value+'px';q('erasercursor').style.width=q('erasercursor').style.height=q('eraseSize').value+'px'};
